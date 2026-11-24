@@ -1,0 +1,16 @@
+// Prisma 8 schema — datasource block is handled in prisma.config.ts
+// This file is used as the "contract" source for @prisma/orm-postgres
+
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+/// Minimal health-check model for Phase 1.
+/// Full schema is added in Phase 2.
+model HealthCheck {
+  id        Int      @id @default(autoincrement())
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("health_checks")
+}
