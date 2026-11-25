@@ -1,0 +1,27 @@
+[
+  {
+    "id": "extension.postgis",
+    "label": "Enable PostGIS extension",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "objectType": "dependency",
+        "name": "postgis"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "Enable PostGIS extension if not already installed",
+        "sql": "CREATE EXTENSION IF NOT EXISTS postgis"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "Verify PostGIS extension is enabled",
+        "sql": "SELECT 1 FROM pg_extension WHERE extname = 'postgis'"
+      }
+    ]
+  }
+]
