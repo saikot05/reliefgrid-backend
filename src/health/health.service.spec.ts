@@ -5,10 +5,18 @@ import { DatabaseService } from '../database/database.service.js';
 
 describe('HealthService', () => {
   let service: HealthService;
-  let dbService: { query: jest.MockedFunction<DatabaseService['query']> };
+  let dbService: {
+    ping: jest.MockedFunction<DatabaseService['ping']>;
+    getPostgisVersion: jest.MockedFunction<
+      DatabaseService['getPostgisVersion']
+    >;
+  };
 
   beforeEach(async () => {
-    dbService = { query: jest.fn() };
+    dbService = {
+      ping: jest.fn(),
+      getPostgisVersion: jest.fn(),
+    };
 
     const module: TestingModule = await Test.createTestingModule({
       imports: [
@@ -24,9 +32,8 @@ describe('HealthService', () => {
   });
 
   it('returns ok when DB and PostGIS are available', async () => {
-    dbService.query
-      .mockResolvedValueOnce([]) // SELECT 1
-      .mockResolvedValueOnce([{ postgis_version: '3.5.0' }]);
+    dbService.ping.mockResolvedValueOnce(undefined);
+    dbService.getPostgisVersion.mockResolvedValueOnce('3.5.0');
 
     const result = await service.getHealth();
     expect(result.status).toBe('ok');
@@ -35,9 +42,10 @@ describe('HealthService', () => {
   });
 
   it('returns degraded when PostGIS is unavailable', async () => {
-    dbService.query
-      .mockResolvedValueOnce([]) // SELECT 1
-      .mockRejectedValueOnce(new Error('function postgis_version() does not exist'));
+    dbService.ping.mockResolvedValueOnce(undefined);
+    dbService.getPostgisVersion.mockRejectedValueOnce(
+      new Error('function postgis_version() does not exist'),
+    );
 
     const result = await service.getHealth();
     expect(result.status).toBe('degraded');
@@ -46,7 +54,7 @@ describe('HealthService', () => {
   });
 
   it('returns down when DB is unreachable', async () => {
-    dbService.query.mockRejectedValueOnce(new Error('ECONNREFUSED'));
+    dbService.ping.mockRejectedValueOnce(new Error('ECONNREFUSED'));
 
     const result = await service.getHealth();
     expect(result.status).toBe('down');

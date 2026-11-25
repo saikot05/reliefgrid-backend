@@ -23,16 +23,11 @@ export class HealthService {
     let status: 'ok' | 'degraded' | 'down' = 'down';
 
     try {
-      // Check basic DB connectivity
-      await this.db.query('SELECT 1');
+      await this.db.ping();
       database = 'connected';
 
-      // Check PostGIS availability
       try {
-        const rows = await this.db.query<{ postgis_version: string }>(
-          'SELECT PostGIS_Version() AS postgis_version',
-        );
-        postgis = rows[0]?.postgis_version ?? null;
+        postgis = await this.db.getPostgisVersion();
       } catch {
         this.logger.warn('PostGIS extension not available');
         postgis = null;
