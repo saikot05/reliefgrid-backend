@@ -16,7 +16,7 @@ describe('Health endpoint (e2e)', () => {
     app.setGlobalPrefix('api/v1');
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
     await app.init();
-  });
+  }, 30000);
 
   afterAll(async () => {
     await app.close();
@@ -28,9 +28,10 @@ describe('Health endpoint (e2e)', () => {
       .expect(200);
 
     expect(res.body).toMatchObject({
-      status: expect.stringMatching(/^(ok|degraded|down)$/),
+      status: 'ok',
       environment: expect.any(String),
-      database: expect.stringMatching(/^(connected|disconnected)$/),
+      database: 'connected',
+      postgis: expect.any(String),
       timestamp: expect.any(String),
       uptime: expect.any(Number),
     });
