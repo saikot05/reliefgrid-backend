@@ -1,0 +1,17 @@
+[
+  {
+    "id": "audit_logs_append_only_trigger",
+    "label": "Create append‑only trigger on audit_logs",
+    "operationClass": "additive",
+    "execute": [
+      {
+        "description": "Create plain trigger function (no SECURITY DEFINER)",
+        "sql": "\n              CREATE OR REPLACE FUNCTION public.prevent_append_only_mutation()\n              RETURNS trigger AS $$\n              BEGIN\n                RAISE EXCEPTION 'Table % is append‑only; % operation forbidden', TG_TABLE_NAME, TG_OP;\n              END;\n              $$ LANGUAGE plpgsql\n              SET search_path = pg_catalog, pg_temp;\n            "
+      },
+      {
+        "description": "Attach trigger to audit_logs (BEFORE UPDATE OR DELETE)",
+        "sql": "\n              CREATE TRIGGER prevent_audit_logs_update_delete\n              BEFORE UPDATE OR DELETE ON public.audit_logs\n              FOR EACH ROW EXECUTE FUNCTION public.prevent_append_only_mutation();\n            "
+      }
+    ]
+  }
+]
