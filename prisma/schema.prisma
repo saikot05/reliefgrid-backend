@@ -42,6 +42,33 @@ enum OrganizationType {
   COMMUNITY  = "COMMUNITY"
 }
 
+enum IncidentCategory {
+  @@type("pg/text@1")
+  FLOOD                  = "FLOOD"
+  CYCLONE                = "CYCLONE"
+  EARTHQUAKE             = "EARTHQUAKE"
+  FIRE                   = "FIRE"
+  LANDSLIDE              = "LANDSLIDE"
+  INFRASTRUCTURE_FAILURE = "INFRASTRUCTURE_FAILURE"
+}
+
+enum IncidentStatus {
+  @@type("pg/text@1")
+  REPORTED = "REPORTED"
+  VERIFIED = "VERIFIED"
+  ACTIVE   = "ACTIVE"
+  RESOLVED = "RESOLVED"
+  CLOSED   = "CLOSED"
+}
+
+enum SeverityLevel {
+  @@type("pg/text@1")
+  LOW      = "LOW"
+  MODERATE = "MODERATE"
+  HIGH     = "HIGH"
+  SEVERE   = "SEVERE"
+}
+
 // ============================================================
 // 1. IDENTITY, TENANCY & REGIONS
 // ============================================================
@@ -54,6 +81,7 @@ model Region {
 
   organizations     Organization[]
   coordinatorScopes Membership[]
+  incidents         Incident[]
 
   @@map("regions")
 }
@@ -125,9 +153,11 @@ model User {
   createdAt    DateTime   @default(now()) @map("created_at")
   updatedAt    DateTime   @default(now()) @onCreate(now()) @onUpdate(now()) @map("updated_at")
 
-  memberships     Membership[]
-  refreshSessions RefreshTokenSession[]
-  auditLogs       AuditLog[]
+  memberships      Membership[]
+  refreshSessions  RefreshTokenSession[]
+  auditLogs        AuditLog[]
+  createdIncidents Incident[]            @relation("IncidentCreatedBy")
+  incidentHistory  IncidentHistory[]
 
   @@index([globalRole], name: "users_global_role_idx")
   @@map("users")
@@ -146,6 +176,7 @@ model Organization {
   region      Region?      @relation(fields: [regionId], references: [id], onDelete: Restrict)
   memberships Membership[]
   auditLogs   AuditLog[]
+  incidents   Incident[]
 
   @@map("organizations")
 }
@@ -170,4 +201,59 @@ model Membership {
   @@check(expression: sql`scope_type <> 'REGIONAL' OR scope_region_id IS NOT NULL`, name: "memberships_regional_region_req")
   @@index([organizationId, role, status], name: "memberships_org_role_status_idx")
   @@map("memberships")
+}
+
+// ============================================================
+// 2. INCIDENT MANAGEMENT
+// ============================================================
+
+model Incident {
+  id                 Uuid             @id @onCreate(uuid(7))
+  title              String
+  description        String
+  category           IncidentCategory
+  severity           SeverityLevel
+  status             IncidentStatus   @default(REPORTED)
+  locationName       String           @map("location_name")
+  regionId           Uuid             @map("region_id")
+  latitude           Decimal(precision: 9, scale: 6)
+  longitude          Decimal(precision: 9, scale: 6)
+  affectedPopulation Int              @default(0) @map("affected_population")
+  createdById        Uuid             @map("created_by_id")
+  organizationId     Uuid             @map("organization_id")
+  reportedAt         DateTime         @default(now()) @map("reported_at")
+  deletedAt          DateTime?        @map("deleted_at")
+  createdAt          DateTime         @default(now()) @map("created_at")
+  updatedAt          DateTime         @default(now()) @onCreate(now()) @onUpdate(now()) @map("updated_at")
+
+  region       Region            @relation(fields: [regionId], references: [id], onDelete: Restrict)
+  createdBy    User              @relation("IncidentCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  organization Organization      @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  history      IncidentHistory[]
+
+  @@check(expression: sql`latitude >= -90 AND latitude <= 90`, name: "incidents_lat_range")
+  @@check(expression: sql`longitude >= -180 AND longitude <= 180`, name: "incidents_lng_range")
+  @@check(expression: sql`affected_population >= 0`, name: "incidents_affected_nonneg")
+  @@index([organizationId, status, deletedAt], name: "incidents_org_status_deleted_idx")
+  @@index([regionId, status, deletedAt], name: "incidents_region_status_deleted_idx")
+  @@index([category, deletedAt], name: "incidents_category_deleted_idx")
+  @@index([severity, deletedAt], name: "incidents_severity_deleted_idx")
+  @@index([reportedAt], name: "incidents_reported_at_idx")
+  @@map("incidents")
+}
+
+model IncidentHistory {
+  id         Uuid            @id @onCreate(uuid(7))
+  incidentId Uuid            @map("incident_id")
+  fromStatus IncidentStatus? @map("from_status")
+  toStatus   IncidentStatus  @map("to_status")
+  actorId    Uuid            @map("actor_id")
+  note       String?
+  createdAt  DateTime        @default(now()) @map("created_at")
+
+  incident Incident @relation(fields: [incidentId], references: [id], onDelete: Restrict)
+  actor    User     @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([incidentId, createdAt], name: "incident_history_inc_time_idx")
+  @@map("incident_history")
 }

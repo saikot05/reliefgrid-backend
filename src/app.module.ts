@@ -14,6 +14,7 @@ import { MembershipsModule } from './memberships/memberships.module.js';
 import { RefreshTokenSessionsModule } from './refresh-token-sessions/refresh-token-sessions.module.js';
 import { AuditLogsModule } from './audit-logs/audit-logs.module.js';
 import { IdempotencyModule } from './idempotency/idempotency.module.js';
+import { IncidentsModule } from './incidents/incidents.module.js';
 
 @Module({
   imports: [
@@ -31,6 +32,7 @@ import { IdempotencyModule } from './idempotency/idempotency.module.js';
     RefreshTokenSessionsModule,
     AuditLogsModule,
     IdempotencyModule,
+    IncidentsModule,
   ],
   providers: [
     {

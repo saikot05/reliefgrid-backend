@@ -35,3 +35,6 @@ coverage/
 
 # Nest CLI cache
 .nest/
+
+# Temporary workspace files
+tmp/
