@@ -429,4 +429,97 @@ describe('Phase 2B Auth, RBAC, Idempotency & Audit Logs (e2e)', () => {
       ),
     ).rejects.toThrow(/append-only/i);
   });
+
+  it('refreshes via httpOnly cookie and revokes family on cookie reuse', async () => {
+    const user = await createTestUser('cookie-refresh');
+    const loginRes = await request(app.getHttpServer())
+      .post('/api/v1/auth/login')
+      .send({ email: user.email, password })
+      .expect(200);
+
+    const setCookieHeader = loginRes.headers['set-cookie'];
+    const cookies = Array.isArray(setCookieHeader)
+      ? setCookieHeader
+      : setCookieHeader
+        ? [setCookieHeader]
+        : [];
+    const rgCookie = cookies.find((c) => c.startsWith('rg_refresh='));
+    expect(rgCookie).toBeDefined();
+    expect(rgCookie).toContain('HttpOnly');
+    expect(rgCookie).toContain('Path=/api/v1/auth');
+
+    const cookiePair = rgCookie!.split(';')[0]!;
+
+    // Refresh using cookie only (empty body)
+    const refreshRes = await request(app.getHttpServer())
+      .post('/api/v1/auth/refresh')
+      .set('Cookie', cookiePair)
+      .send({})
+      .expect(200);
+
+    expect(refreshRes.body.accessToken).toBeDefined();
+    const newCookies = Array.isArray(refreshRes.headers['set-cookie'])
+      ? refreshRes.headers['set-cookie']
+      : refreshRes.headers['set-cookie']
+        ? [refreshRes.headers['set-cookie']]
+        : [];
+    const newRgCookie = newCookies.find((c) => c.startsWith('rg_refresh='));
+    expect(newRgCookie).toBeDefined();
+    const newCookiePair = newRgCookie!.split(';')[0]!;
+
+    // Reusing the old cookie must return generic 401 and revoke the entire family
+    const reuseRes = await request(app.getHttpServer())
+      .post('/api/v1/auth/refresh')
+      .set('Cookie', cookiePair)
+      .send({})
+      .expect(401);
+    expect(reuseRes.body.message).toBe('Invalid refresh token');
+
+    // The newly rotated cookie must now also be revoked
+    const revokedRes = await request(app.getHttpServer())
+      .post('/api/v1/auth/refresh')
+      .set('Cookie', newCookiePair)
+      .send({})
+      .expect(401);
+    expect(revokedRes.body.message).toBe('Invalid refresh token');
+  });
+
+  it('returns 429 on 6th rapid login attempt', async () => {
+    const email = `ratelimit-${runTag}@reliefgrid.test`;
+    for (let i = 0; i < 5; i++) {
+      await request(app.getHttpServer())
+        .post('/api/v1/auth/login')
+        .send({ email, password: 'WrongPassword123!' })
+        .expect(401);
+    }
+
+    await request(app.getHttpServer())
+      .post('/api/v1/auth/login')
+      .send({ email, password: 'WrongPassword123!' })
+      .expect(429);
+  });
+
+  it('returns identical response body for wrong email and wrong password', async () => {
+    const user = await createTestUser('enum-check');
+
+    const wrongEmailRes = await request(app.getHttpServer())
+      .post('/api/v1/auth/login')
+      .send({
+        email: `nonexistent-${runTag}@reliefgrid.test`,
+        password,
+      })
+      .expect(401);
+
+    const wrongPasswordRes = await request(app.getHttpServer())
+      .post('/api/v1/auth/login')
+      .send({
+        email: user.email,
+        password: 'WrongPassword123!',
+      })
+      .expect(401);
+
+    expect(wrongEmailRes.body.statusCode).toBe(wrongPasswordRes.body.statusCode);
+    expect(wrongEmailRes.body.message).toBe(wrongPasswordRes.body.message);
+    expect(wrongEmailRes.body.error).toBe(wrongPasswordRes.body.error);
+  });
 });
