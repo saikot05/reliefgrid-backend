@@ -33,6 +33,10 @@ function generateRawRefreshToken(): string {
   return randomBytes(48).toString('hex');
 }
 
+// Pre-computed dummy bcrypt hash (10 rounds) used to equalize timing when user is not found/inactive
+const DUMMY_PASSWORD_HASH =
+  '$2b$10$CwTycUXWue0Thq9StjUM0uJ8.jM5N6w8K9L0m1n2o3p4q5r6s7t8u';
+
 @Injectable()
 export class AuthService {
   private readonly refreshExpiresDays: number;
@@ -55,6 +59,7 @@ export class AuthService {
   ): Promise<AuthenticatedUser | null> {
     const user = await this.usersService.findByEmail(email);
     if (!user || !user.is_active) {
+      await compare(password, DUMMY_PASSWORD_HASH);
       return null;
     }
 
@@ -234,6 +239,7 @@ export class AuthService {
               action: 'AUTH_REFRESH_REUSE_DETECTED',
               entityType: 'RefreshTokenSession',
               entityId: existing.family_id,
+              afterState: { reason: 'REUSED' },
               ipAddress: meta.ipAddress ?? null,
             },
             tx,
@@ -241,26 +247,48 @@ export class AuthService {
           return {
             ok: false,
             reason: 'REUSED',
-            message: 'Refresh token reuse detected; session family revoked',
+            message: 'Invalid refresh token',
           };
         }
 
         if (existing.expires_at.getTime() <= Date.now()) {
           await this.sessionsService.revokeById(existing.id, tx);
+          await this.auditLogsService.logAppend(
+            {
+              actorId: existing.user_id,
+              action: 'AUTH_REFRESH_FAILED',
+              entityType: 'RefreshTokenSession',
+              entityId: existing.id,
+              afterState: { reason: 'EXPIRED' },
+              ipAddress: meta.ipAddress ?? null,
+            },
+            tx,
+          );
           return {
             ok: false,
             reason: 'EXPIRED',
-            message: 'Refresh token expired',
+            message: 'Invalid refresh token',
           };
         }
 
         const user = await this.usersService.findOne(existing.user_id, tx);
         if (!user || !user.is_active) {
           await this.sessionsService.revokeFamily(existing.family_id, tx);
+          await this.auditLogsService.logAppend(
+            {
+              actorId: existing.user_id,
+              action: 'AUTH_REFRESH_FAILED',
+              entityType: 'RefreshTokenSession',
+              entityId: existing.family_id,
+              afterState: { reason: 'USER_INACTIVE' },
+              ipAddress: meta.ipAddress ?? null,
+            },
+            tx,
+          );
           return {
             ok: false,
             reason: 'USER_INACTIVE',
-            message: 'User account is inactive',
+            message: 'Invalid refresh token',
           };
         }
 
@@ -303,7 +331,7 @@ export class AuthService {
     );
 
     if (!result.ok) {
-      throw new UnauthorizedException(result.message);
+      throw new UnauthorizedException('Invalid refresh token');
     }
 
     return {
