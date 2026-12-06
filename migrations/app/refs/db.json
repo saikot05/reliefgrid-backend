@@ -1,4 +1,8 @@
 {
   "hash": "5add2f69f53e0c76161625b5f90e2b00812eb9f7242c9aad11addab3b284c6e9",
-  "invariants": []
+  "invariants": [
+    "audit_logs.append_only",
+    "incidents.postgis_geog",
+    "incident_history.append_only"
+  ]
 }
