@@ -17,6 +17,8 @@
     "typecheck": "tsc --noEmit",
     "prisma:generate": "prisma contract emit",
     "prisma:emit": "prisma contract emit",
+    "db:post-migrate": "node src/scripts/apply-post-migrate.mjs",
+    "db:setup": "prisma db migrate && npm run db:post-migrate",
     "test": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js",
     "test:watch": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --watch",
     "test:cov": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --coverage",
