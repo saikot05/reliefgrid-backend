@@ -97,3 +97,15 @@ migrations/        # Prisma 8 migration packages & contract snapshots
 prisma.config.ts   # Prisma 8 configuration
 test/              # E2E health & Prisma 8 proof tests
 ```
+
+## Fresh Database / CI / Production Setup
+
+On any fresh database (local, CI, or production), run:
+
+```bash
+npm run db:setup
+```
+
+This runs `prisma db migrate` followed by `npm run db:post-migrate` (`db/post-migrate/001_incidents_and_append_only.sql`).
+
+**Why:** Prisma 8 RC's migration planner takes the shortest path from an empty database to the target contract hash and skips self-edge data migrations (`20261126T1353_audit_logs_append_only_restore` and `20261206T1555_incidents_postgis_and_history_append_only`). The post-migrate SQL script is idempotent and ensures `incidents.geog`, `incidents_geog_gist_idx`, `sync_incidents_geog_trigger`, and the append-only triggers on `audit_logs` and `incident_history` are always present.
