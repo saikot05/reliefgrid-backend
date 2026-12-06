@@ -229,4 +229,68 @@ describe('Incidents API (e2e)', () => {
     const version = await db.getPostgisVersion();
     expect(version).toEqual(expect.any(String));
   });
+
+  it('creates an incident, queries GET /api/v1/incidents/nearby, and blocks UPDATE/DELETE on incident_history', async () => {
+    const { token, orgId } = await createActorWithToken('EMERGENCY_COORDINATOR');
+    const regionId = randomUUID();
+    const regionCode = `E2E-${runTag}-${regionId.slice(0, 6)}`;
+    const regionName = `E2E Region ${runTag}-${regionId.slice(0, 6)}`;
+
+    await db.client.execute(
+      db.raw.sql`
+        INSERT INTO "regions" (id, code, name)
+        VALUES (${regionId}::uuid, ${regionCode}, ${regionName})
+      `
+        .affectedCount()
+        .build(),
+    );
+
+    const createRes = await request(app.getHttpServer())
+      .post('/api/v1/incidents')
+      .set('Authorization', `Bearer ${token}`)
+      .set('x-organization-id', orgId)
+      .send({
+        title: `PostGIS Flood ${runTag}`,
+        description: 'E2E PostGIS nearby verification',
+        category: 'FLOOD',
+        severity: 'HIGH',
+        locationName: 'Sylhet Sadar',
+        regionId,
+        latitude: 24.8949,
+        longitude: 91.8687,
+        affectedPopulation: 250,
+      })
+      .expect(201);
+
+    const incidentId = createRes.body.id as string;
+    expect(incidentId).toEqual(expect.any(String));
+
+    const nearbyRes = await request(app.getHttpServer())
+      .get('/api/v1/incidents/nearby?latitude=24.8949&longitude=91.8687&radiusKm=10')
+      .set('Authorization', `Bearer ${token}`)
+      .set('x-organization-id', orgId)
+      .expect(200);
+
+    const found = (nearbyRes.body as Array<{ id: string; distance_meters: number }>).find(
+      (item) => item.id === incidentId,
+    );
+    expect(found).toBeDefined();
+    expect(found!.distance_meters).toBeLessThan(100);
+
+    await expect(
+      db.client.execute(
+        db.raw.sql`UPDATE "incident_history" SET note = 'TAMPERED' WHERE incident_id = ${incidentId}::uuid`
+          .affectedCount()
+          .build(),
+      ),
+    ).rejects.toThrow(/append-only/i);
+
+    await expect(
+      db.client.execute(
+        db.raw.sql`DELETE FROM "incident_history" WHERE incident_id = ${incidentId}::uuid`
+          .affectedCount()
+          .build(),
+      ),
+    ).rejects.toThrow(/append-only/i);
+  });
 });
