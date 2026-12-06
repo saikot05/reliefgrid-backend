@@ -12,6 +12,7 @@ import { AuthGuard } from './auth.guard.js';
 import { AuthService } from './auth.service.js';
 import { JwtStrategy } from './jwt.strategy.js';
 import { LocalStrategy } from './local.strategy.js';
+import { RateLimitGuard } from './rate-limit.guard.js';
 import { RolesGuard } from './roles.guard.js';
 
 @Module({
@@ -43,6 +44,7 @@ import { RolesGuard } from './roles.guard.js';
     JwtStrategy,
     AuthGuard,
     RolesGuard,
+    RateLimitGuard,
   ],
   exports: [AuthService, AuthGuard, RolesGuard, PassportModule],
 })

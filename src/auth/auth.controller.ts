@@ -7,6 +7,7 @@ import {
   Post,
   Req,
   UnauthorizedException,
+  UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
@@ -19,6 +20,7 @@ import {
   RegisterDto,
 } from './dto/auth.dto.js';
 import { GetUser, type AuthenticatedUser } from './get-user.decorator.js';
+import { RateLimit, RateLimitGuard } from './rate-limit.guard.js';
 import { Public } from './roles.decorator.js';
 
 @ApiTags('auth')
@@ -30,6 +32,8 @@ export class AuthController {
   ) {}
 
   @Public()
+  @UseGuards(RateLimitGuard)
+  @RateLimit('register')
   @Post('register')
   @ApiOperation({ summary: 'Self-register a new volunteer user' })
   async register(@Body() dto: RegisterDto, @Req() req: Request) {
@@ -40,6 +44,8 @@ export class AuthController {
   }
 
   @Public()
+  @UseGuards(RateLimitGuard)
+  @RateLimit('login')
   @Post('login')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Authenticate with email and password' })
@@ -55,6 +61,8 @@ export class AuthController {
   }
 
   @Public()
+  @UseGuards(RateLimitGuard)
+  @RateLimit('refresh')
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Rotate refresh token and issue new access token' })

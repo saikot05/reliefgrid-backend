@@ -12,6 +12,12 @@ export const configuration = () => ({
       10,
     ),
   },
+  rateLimit: {
+    windowMs: parseInt(process.env['RATE_LIMIT_WINDOW_MS'] ?? '60000', 10),
+    loginMax: parseInt(process.env['RATE_LIMIT_LOGIN_MAX'] ?? '5', 10),
+    registerMax: parseInt(process.env['RATE_LIMIT_REGISTER_MAX'] ?? '5', 10),
+    refreshMax: parseInt(process.env['RATE_LIMIT_REFRESH_MAX'] ?? '20', 10),
+  },
 });
 
 export type AppConfig = ReturnType<typeof configuration>;
