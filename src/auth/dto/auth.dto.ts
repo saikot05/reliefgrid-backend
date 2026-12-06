@@ -44,10 +44,13 @@ export class LoginDto {
 }
 
 export class RefreshTokenDto {
-  @ApiProperty({ description: 'Opaque refresh token issued at login/register' })
+  @ApiPropertyOptional({
+    description: 'Opaque refresh token issued at login/register (optional when sent via rg_refresh cookie)',
+  })
+  @IsOptional()
   @IsString()
   @IsNotEmpty()
-  refreshToken!: string;
+  refreshToken?: string;
 }
 
 export class LogoutDto {
