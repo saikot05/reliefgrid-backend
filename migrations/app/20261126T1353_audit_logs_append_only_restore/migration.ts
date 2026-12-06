@@ -1,8 +1,8 @@
 #!/usr/bin/env -S node
-import type { Contract as End } from '../../snapshots/a0d5942e37da442750225244edc7b0e21582e02e2a55fcb9c07ccf68adf17527/contract';
-import endContract from '../../snapshots/a0d5942e37da442750225244edc7b0e21582e02e2a55fcb9c07ccf68adf17527/contract.json' with { type: 'json' };
-import type { Contract as Start } from '../../snapshots/a0d5942e37da442750225244edc7b0e21582e02e2a55fcb9c07ccf68adf17527/contract';
-import startContract from '../../snapshots/a0d5942e37da442750225244edc7b0e21582e02e2a55fcb9c07ccf68adf17527/contract.json' with { type: 'json' };
+import type { Contract as End } from '../../snapshots/5add2f69f53e0c76161625b5f90e2b00812eb9f7242c9aad11addab3b284c6e9/contract';
+import endContract from '../../snapshots/5add2f69f53e0c76161625b5f90e2b00812eb9f7242c9aad11addab3b284c6e9/contract.json' with { type: 'json' };
+import type { Contract as Start } from '../../snapshots/5add2f69f53e0c76161625b5f90e2b00812eb9f7242c9aad11addab3b284c6e9/contract';
+import startContract from '../../snapshots/5add2f69f53e0c76161625b5f90e2b00812eb9f7242c9aad11addab3b284c6e9/contract.json' with { type: 'json' };
 import { Migration, MigrationCLI, rawSql } from '@prisma/orm-postgres/migration';
 
 /**
@@ -14,20 +14,12 @@ export default class M extends Migration<Start, End> {
   override readonly startContractJson = startContract;
   override readonly endContractJson = endContract;
 
-  override describe() {
-    return {
-      from: 'a0d5942e37da442750225244edc7b0e21582e02e2a55fcb9c07ccf68adf17527',
-      to: 'a0d5942e37da442750225244edc7b0e21582e02e2a55fcb9c07ccf68adf17527',
-      providedInvariants: ['audit_logs.append_only'],
-    };
-  }
-
   override get operations() {
     return [
       rawSql({
         id: 'audit_logs_append_only_trigger',
         label: 'Restore append-only trigger on audit_logs',
-        operationClass: 'additive',
+        operationClass: 'data',
         target: {
           id: 'postgres',
           details: {

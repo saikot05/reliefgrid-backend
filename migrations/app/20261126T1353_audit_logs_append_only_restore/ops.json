@@ -2,7 +2,7 @@
   {
     "id": "audit_logs_append_only_trigger",
     "label": "Restore append-only trigger on audit_logs",
-    "operationClass": "additive",
+    "operationClass": "data",
     "target": {
       "id": "postgres",
       "details": {
