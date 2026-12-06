@@ -1,0 +1,81 @@
+[
+  {
+    "id": "incidents_postgis_geog_and_gist",
+    "label": "Add incidents.geog column, backfill, sync trigger, and GiST index",
+    "operationClass": "data",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "incidents"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "Add geography(Point, 4326) column to public.incidents",
+        "sql": "\n              ALTER TABLE \"public\".\"incidents\"\n              ADD COLUMN IF NOT EXISTS \"geog\" geography(Point, 4326);\n            "
+      },
+      {
+        "description": "Backfill incidents.geog for existing rows",
+        "sql": "\n              UPDATE \"public\".\"incidents\"\n              SET \"geog\" = ST_SetSRID(\n                ST_MakePoint(\"longitude\"::double precision, \"latitude\"::double precision),\n                4326\n              )::geography\n              WHERE \"geog\" IS NULL;\n            "
+      },
+      {
+        "description": "Create trigger function to keep incidents.geog in sync with latitude/longitude",
+        "sql": "\n              CREATE OR REPLACE FUNCTION public.sync_incident_geog()\n              RETURNS trigger AS $$\n              BEGIN\n                NEW.geog := ST_SetSRID(\n                  ST_MakePoint(NEW.longitude::double precision, NEW.latitude::double precision),\n                  4326\n                )::geography;\n                RETURN NEW;\n              END;\n              $$ LANGUAGE plpgsql\n              SET search_path = public, pg_catalog, pg_temp;\n            "
+      },
+      {
+        "description": "Attach BEFORE INSERT OR UPDATE trigger to public.incidents",
+        "sql": "\n              DROP TRIGGER IF EXISTS sync_incidents_geog_trigger ON public.incidents;\n              CREATE TRIGGER sync_incidents_geog_trigger\n              BEFORE INSERT OR UPDATE OF latitude, longitude ON public.incidents\n              FOR EACH ROW EXECUTE FUNCTION public.sync_incident_geog();\n            "
+      },
+      {
+        "description": "Create GiST index on public.incidents(geog)",
+        "sql": "\n              CREATE INDEX IF NOT EXISTS \"incidents_geog_gist_idx\"\n              ON \"public\".\"incidents\" USING GIST (\"geog\");\n            "
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "Verify incidents.geog column exists",
+        "sql": "\n              SELECT 1\n              FROM information_schema.columns\n              WHERE table_schema = 'public'\n                AND table_name = 'incidents'\n                AND column_name = 'geog'\n            "
+      },
+      {
+        "description": "Verify sync_incidents_geog_trigger exists on public.incidents",
+        "sql": "\n              SELECT 1\n              FROM pg_trigger t\n              JOIN pg_class c ON c.oid = t.tgrelid\n              JOIN pg_namespace n ON n.oid = c.relnamespace\n              WHERE n.nspname = 'public'\n                AND c.relname = 'incidents'\n                AND t.tgname = 'sync_incidents_geog_trigger'\n                AND NOT t.tgisinternal\n            "
+      },
+      {
+        "description": "Verify incidents_geog_gist_idx exists on public.incidents",
+        "sql": "\n              SELECT 1\n              FROM pg_indexes\n              WHERE schemaname = 'public'\n                AND tablename = 'incidents'\n                AND indexname = 'incidents_geog_gist_idx'\n            "
+      }
+    ]
+  },
+  {
+    "id": "incident_history_append_only_trigger",
+    "label": "Enforce append-only trigger on incident_history reusing prevent_append_only_mutation()",
+    "operationClass": "data",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "objectType": "trigger",
+        "name": "prevent_incident_history_update_delete"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "Ensure prevent_append_only_mutation() trigger function exists",
+        "sql": "\n              CREATE OR REPLACE FUNCTION public.prevent_append_only_mutation()\n              RETURNS trigger AS $$\n              BEGIN\n                RAISE EXCEPTION 'Table % is append-only; % operation forbidden', TG_TABLE_NAME, TG_OP;\n              END;\n              $$ LANGUAGE plpgsql\n              SET search_path = pg_catalog, pg_temp;\n            "
+      },
+      {
+        "description": "Attach BEFORE UPDATE OR DELETE trigger to public.incident_history",
+        "sql": "\n              DROP TRIGGER IF EXISTS prevent_incident_history_update_delete ON public.incident_history;\n              CREATE TRIGGER prevent_incident_history_update_delete\n              BEFORE UPDATE OR DELETE ON public.incident_history\n              FOR EACH ROW EXECUTE FUNCTION public.prevent_append_only_mutation();\n            "
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "Verify append-only trigger exists on public.incident_history",
+        "sql": "\n              SELECT 1\n              FROM pg_trigger t\n              JOIN pg_class c ON c.oid = t.tgrelid\n              JOIN pg_namespace n ON n.oid = c.relnamespace\n              WHERE n.nspname = 'public'\n                AND c.relname = 'incident_history'\n                AND t.tgname = 'prevent_incident_history_update_delete'\n                AND NOT t.tgisinternal\n            "
+      }
+    ]
+  }
+]

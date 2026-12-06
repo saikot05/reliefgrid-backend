@@ -14,6 +14,10 @@ export default class M extends Migration<Start, End> {
   override readonly startContractJson = startContract;
   override readonly endContractJson = endContract;
 
+  override get providedInvariants(): readonly string[] {
+    return ['audit_logs.append_only'];
+  }
+
   override get operations() {
     return [
       rawSql({
