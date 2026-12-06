@@ -202,83 +202,114 @@ export class AuthService {
     const newTokenHash = hashToken(newRawRefreshToken);
     const newExpiresAt = this.computeRefreshExpiry();
 
-    const authUser = await this.databaseService.transaction(async (tx) => {
-      const existing = await this.sessionsService.findByTokenHash(
-        tokenHash,
-        tx,
-      );
-      if (!existing) {
-        throw new UnauthorizedException('Invalid refresh token');
-      }
+    type RefreshTxResult =
+      | { ok: true; user: AuthenticatedUser }
+      | {
+          ok: false;
+          reason: 'NOT_FOUND' | 'REUSED' | 'EXPIRED' | 'USER_INACTIVE';
+          message: string;
+        };
 
-      // Reuse detection: if a previously rotated/revoked token is presented again,
-      // revoke the entire token family immediately.
-      if (existing.revoked_at !== null) {
-        await this.sessionsService.revokeFamily(existing.family_id, tx);
+    const result = await this.databaseService.transaction<RefreshTxResult>(
+      async (tx) => {
+        const existing = await this.sessionsService.findByTokenHash(
+          tokenHash,
+          tx,
+        );
+        if (!existing) {
+          return {
+            ok: false,
+            reason: 'NOT_FOUND',
+            message: 'Invalid refresh token',
+          };
+        }
+
+        // Reuse detection: if a previously rotated/revoked token is presented again,
+        // revoke the entire token family immediately.
+        if (existing.revoked_at !== null) {
+          await this.sessionsService.revokeFamily(existing.family_id, tx);
+          await this.auditLogsService.logAppend(
+            {
+              actorId: existing.user_id,
+              action: 'AUTH_REFRESH_REUSE_DETECTED',
+              entityType: 'RefreshTokenSession',
+              entityId: existing.family_id,
+              ipAddress: meta.ipAddress ?? null,
+            },
+            tx,
+          );
+          return {
+            ok: false,
+            reason: 'REUSED',
+            message: 'Refresh token reuse detected; session family revoked',
+          };
+        }
+
+        if (existing.expires_at.getTime() <= Date.now()) {
+          await this.sessionsService.revokeById(existing.id, tx);
+          return {
+            ok: false,
+            reason: 'EXPIRED',
+            message: 'Refresh token expired',
+          };
+        }
+
+        const user = await this.usersService.findOne(existing.user_id, tx);
+        if (!user || !user.is_active) {
+          await this.sessionsService.revokeFamily(existing.family_id, tx);
+          return {
+            ok: false,
+            reason: 'USER_INACTIVE',
+            message: 'User account is inactive',
+          };
+        }
+
+        await this.sessionsService.revokeById(existing.id, tx);
+        await this.sessionsService.createSession(
+          {
+            userId: existing.user_id,
+            tokenHash: newTokenHash,
+            familyId: existing.family_id,
+            expiresAt: newExpiresAt,
+            userAgent: meta.userAgent ?? existing.user_agent,
+            ipAddress: meta.ipAddress ?? existing.ip_address,
+          },
+          tx,
+        );
+
         await this.auditLogsService.logAppend(
           {
-            actorId: existing.user_id,
-            action: 'AUTH_REFRESH_REUSE_DETECTED',
+            actorId: user.id,
+            action: 'AUTH_REFRESH',
             entityType: 'RefreshTokenSession',
             entityId: existing.family_id,
             ipAddress: meta.ipAddress ?? null,
           },
           tx,
         );
-        throw new UnauthorizedException(
-          'Refresh token reuse detected; session family revoked',
-        );
-      }
 
-      if (existing.expires_at.getTime() <= Date.now()) {
-        await this.sessionsService.revokeById(existing.id, tx);
-        throw new UnauthorizedException('Refresh token expired');
-      }
+        return {
+          ok: true,
+          user: {
+            id: user.id,
+            email: user.email,
+            full_name: user.full_name,
+            phone: user.phone,
+            global_role: user.global_role as GlobalRole,
+            is_active: user.is_active,
+          },
+        };
+      },
+    );
 
-      const user = await this.usersService.findOne(existing.user_id, tx);
-      if (!user || !user.is_active) {
-        await this.sessionsService.revokeFamily(existing.family_id, tx);
-        throw new UnauthorizedException('User account is inactive');
-      }
-
-      await this.sessionsService.revokeById(existing.id, tx);
-      await this.sessionsService.createSession(
-        {
-          userId: existing.user_id,
-          tokenHash: newTokenHash,
-          familyId: existing.family_id,
-          expiresAt: newExpiresAt,
-          userAgent: meta.userAgent ?? existing.user_agent,
-          ipAddress: meta.ipAddress ?? existing.ip_address,
-        },
-        tx,
-      );
-
-      await this.auditLogsService.logAppend(
-        {
-          actorId: user.id,
-          action: 'AUTH_REFRESH',
-          entityType: 'RefreshTokenSession',
-          entityId: existing.family_id,
-          ipAddress: meta.ipAddress ?? null,
-        },
-        tx,
-      );
-
-      return {
-        id: user.id,
-        email: user.email,
-        full_name: user.full_name,
-        phone: user.phone,
-        global_role: user.global_role as GlobalRole,
-        is_active: user.is_active,
-      };
-    });
+    if (!result.ok) {
+      throw new UnauthorizedException(result.message);
+    }
 
     return {
-      accessToken: this.signAccessToken(authUser),
+      accessToken: this.signAccessToken(result.user),
       refreshToken: newRawRefreshToken,
-      user: authUser,
+      user: result.user,
     };
   }
 
