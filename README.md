@@ -109,3 +109,15 @@ npm run db:setup
 This runs `prisma db migrate` followed by `npm run db:post-migrate` (`db/post-migrate/001_incidents_and_append_only.sql`).
 
 **Why:** Prisma 8 RC's migration planner takes the shortest path from an empty database to the target contract hash and skips self-edge data migrations (`20261126T1353_audit_logs_append_only_restore` and `20261206T1555_incidents_postgis_and_history_append_only`). The post-migrate SQL script is idempotent and ensures `incidents.geog`, `incidents_geog_gist_idx`, `sync_incidents_geog_trigger`, and the append-only triggers on `audit_logs` and `incident_history` are always present.
+
+
+## Environment Variables
+
+Required/supported variable names (see `.env.example` for structure):
+
+- `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `POSTGRES_PORT`
+- `DATABASE_URL`
+- `NODE_ENV`, `PORT`, `FRONTEND_URL`, `API_PREFIX`
+- `JWT_ACCESS_SECRET`, `JWT_ACCESS_EXPIRES_IN`, `JWT_REFRESH_EXPIRES_DAYS`
+- `RATE_LIMIT_WINDOW_MS`, `RATE_LIMIT_LOGIN_MAX`, `RATE_LIMIT_REGISTER_MAX`, `RATE_LIMIT_REFRESH_MAX`
+- `ADMIN_EMAIL`, `ADMIN_PASSWORD` (development only)
