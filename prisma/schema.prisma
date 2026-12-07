@@ -242,6 +242,89 @@ model Incident {
   @@map("incidents")
 }
 
+// ============================================================
+// 3. RESOURCES & INVENTORY
+// ============================================================
+
+enum ResourceCategory {
+  @@type("pg/text@1")
+  FOOD            = "FOOD"
+  WATER           = "WATER"
+  MEDICAL         = "MEDICAL"
+  EMERGENCY_KIT   = "EMERGENCY_KIT"
+  BLANKET         = "BLANKET"
+  RESCUE_EQUIPMENT = "RESCUE_EQUIPMENT"
+  TRANSPORT       = "TRANSPORT"
+}
+
+enum StockMovementType {
+  @@type("pg/text@1")
+  INITIAL  = "INITIAL"
+  ADD      = "ADD"
+  REMOVE   = "REMOVE"
+}
+
+model ResourceType {
+  id          Uuid     @id @onCreate(uuid(7))
+  name        String   @unique
+  category    ResourceCategory
+  unit        String
+  description String?
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @default(now()) @onUpdate(now()) @map("updated_at")
+
+  @@map("resource_types")
+  @@index([category, isActive], name: "resource_types_category_active_idx")
+}
+
+model InventoryItem {
+  id                Uuid                @id @onCreate(uuid(7))
+  organizationId    Uuid                @map("organization_id")
+  resourceTypeId    Uuid                @map("resource_type_id")
+  storageLocation   String
+  quantityOnHand    Int                 @default(0) @map("quantity_on_hand")
+  shareableQuantity Int                 @default(0) @map("shareable_quantity")
+  reservedQuantity  Int                 @default(0) @map("reserved_quantity")
+  isActive          Boolean             @default(true) @map("is_active")
+  createdAt         DateTime            @default(now()) @map("created_at")
+  updatedAt         DateTime            @default(now()) @onUpdate(now()) @map("updated_at")
+
+  organization      Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  resourceType      ResourceType        @relation(fields: [resourceTypeId], references: [id], onDelete: Restrict)
+
+  @@unique([organizationId, resourceTypeId, storageLocation])
+  @@check(expression: sql`quantity_on_hand >= 0`, name: "inventory_qty_on_hand_nonneg")
+  @@check(expression: sql`shareable_quantity >= 0 AND shareable_quantity <= quantity_on_hand`, name: "inventory_shareable_range")
+  @@check(expression: sql`reserved_quantity >= 0 AND reserved_quantity <= quantity_on_hand`, name: "inventory_reserved_range")
+  @@index([organizationId, isActive], name: "inventory_org_active_idx")
+  @@index([resourceTypeId], name: "inventory_resource_type_idx")
+  @@map("inventory_items")
+}
+
+model StockMovement {
+  id               Uuid                @id @onCreate(uuid(7))
+  inventoryItemId  Uuid                @map("inventory_item_id")
+  organizationId   Uuid                @map("organization_id")
+  movementType     StockMovementType
+  delta            Int
+  quantityBefore   Int
+  quantityAfter    Int
+  reason           String
+  actorId          Uuid?               @map("actor_id")
+  createdAt        DateTime            @default(now()) @map("created_at")
+
+  inventoryItem    InventoryItem       @relation(fields: [inventoryItemId], references: [id], onDelete: Restrict)
+  organization     Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  actor            User?               @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@check(expression: sql`delta <> 0`, name: "stock_movements_delta_nonzero")
+  @@check(expression: sql`quantity_after = quantity_before + delta AND quantity_after >= 0`, name: "stock_movements_qty_after_calc")
+  @@index([inventoryItemId, createdAt], name: "stock_movements_inv_item_time_idx")
+  @@index([organizationId, createdAt], name: "stock_movements_org_time_idx")
+  @@map("stock_movements")
+}
+
 model IncidentHistory {
   id         Uuid            @id @onCreate(uuid(7))
   incidentId Uuid            @map("incident_id")
